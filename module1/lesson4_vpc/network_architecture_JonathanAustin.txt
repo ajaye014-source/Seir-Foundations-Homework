@@ -1,0 +1,18 @@
+# Network Architecture Design — Jonathan Austin
+VPC Name: jonathan-vpc
+Region: us-east-1 (N. Virginia)
+VPC CIDR: 10.177.0.0/16 (65,536 total IPs; 65,531 AWS usable)
+Internet Gateway: jonathan-igw (attached to jonathan-vpc)
+
+## Subnet Allocation (9 Subnets Across 3 Availability Zones & 3 Tiers)
+| Subnet Name | Tier | Availability Zone | CIDR Block | Network Address | Broadcast Address | AWS Usable IPs | Route Table | Auto-Assign Public IP |
+| :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| jonathan-public-a | Public (Web) | us-east-1a | 10.177.1.0/24 | 10.177.1.0 | 10.177.1.255 | 251 | jonathan-public-rt (0.0.0.0/0 -> IGW) | Yes |
+| jonathan-public-b | Public (Web) | us-east-1b | 10.177.2.0/24 | 10.177.2.0 | 10.177.2.255 | 251 | jonathan-public-rt (0.0.0.0/0 -> IGW) | Yes |
+| jonathan-public-c | Public (Web) | us-east-1c | 10.177.3.0/24 | 10.177.3.0 | 10.177.3.255 | 251 | jonathan-public-rt (0.0.0.0/0 -> IGW) | Yes |
+| jonathan-private1-a | Private Tier 1 (App) | us-east-1a | 10.177.11.0/24 | 10.177.11.0 | 10.177.11.255 | 251 | jonathan-private1-rt (Local only) | No |
+| jonathan-private1-b | Private Tier 1 (App) | us-east-1b | 10.177.12.0/24 | 10.177.12.0 | 10.177.12.255 | 251 | jonathan-private1-rt (Local only) | No |
+| jonathan-private1-c | Private Tier 1 (App) | us-east-1c | 10.177.13.0/24 | 10.177.13.0 | 10.177.13.255 | 251 | jonathan-private1-rt (Local only) | No |
+| jonathan-private2-a | Private Tier 2 (DB) | us-east-1a | 10.177.21.0/24 | 10.177.21.0 | 10.177.21.255 | 251 | jonathan-private2-rt (Local only) | No |
+| jonathan-private2-b | Private Tier 2 (DB) | us-east-1b | 10.177.22.0/24 | 10.177.22.0 | 10.177.22.255 | 251 | jonathan-private2-rt (Local only) | No |
+| jonathan-private2-c | Private Tier 2 (DB) | us-east-1c | 10.177.23.0/24 | 10.177.23.0 | 10.177.23.255 | 251 | jonathan-private2-rt (Local only) | No |
