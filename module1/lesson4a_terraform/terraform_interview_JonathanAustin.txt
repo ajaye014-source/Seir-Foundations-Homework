@@ -1,0 +1,72 @@
+SEIR Foundations - Module 1, Lesson 4A (Week 9)
+Terraform Interview Quiz
+Name: Jonathan Austin
+
+================================================================================
+EASY QUESTIONS (1-3)
+================================================================================
+
+1. What is Terraform, and what is Infrastructure as Code (IaC)?
+Terraform is a tool that lets you build and manage cloud setups by writing text files instead of clicking around inside the AWS console. That approach is called Infrastructure as Code because your network, servers, and storage live in regular `.tf` files that you can save, read, and reuse whenever you want. It keeps things consistent so you get the exact same setup every single time without forgetting a step or clicking the wrong box. In our case, it let us spin up and tear down the same VPC network 21 times cleanly.
+Worked with: class5/ and class5_21runs/ Terraform labs in eu-west-1.
+
+2. What is the difference between `terraform plan` and `terraform apply`?
+`terraform plan` is basically a dry run that shows you what Terraform is about to add, change, or delete before it actually touches AWS. It compares your `.tf` files to your state file and live AWS resources so you can catch mistakes early—like accidentally deleting something you meant to keep. `terraform apply` is the step that actually goes out to AWS and makes those changes happen. Saving the plan and reading it first is just a good habit so you are never surprised.
+Worked with: class5/ network deployment (`network.tfplan`) and class5_21runs/ (`tfplan-<timestamp>.txt`).
+
+3. What does `terraform init` do, and when do you need to run it?
+`terraform init` gets your folder ready to work with Terraform before you can run anything else. It downloads the provider plugins you need (like AWS), creates a lock file to remember the exact version it downloaded, and hooks up where your state file is going to live. You run it anytime you start a new Terraform folder, add a new plugin or module, or change your backend setup. For example, when we moved our state from our laptop to S3, we had to run `terraform init -migrate-state`.
+Worked with: class5/bootstrap_state/ and class5/ S3 backend migration.
+
+================================================================================
+MEDIUM QUESTIONS (4-9)
+================================================================================
+
+4. What is Terraform state (`terraform.tfstate`), and why is it important?
+Terraform state is a JSON file that acts like Terraform's memory—it maps the code in your `.tf` files to the real resource IDs sitting in your AWS account. Every time you run `plan`, `apply`, or `destroy`, Terraform checks that file to know what already exists and what order to delete things in. Without it, Terraform would have no clue what it built and would either try to recreate everything or leave resources behind. Because it can hold sensitive details about your account, you never commit it to GitHub.
+Worked with: class5/ local state backup (`~/terraform-state-backups/class5-before-s3.tfstate`) and S3 state key `class5/terraform.tfstate`.
+Sources: HashiCorp Terraform Docs - State Overview (https://developer.hashicorp.com/terraform/language/state)
+
+5. Why should you store Terraform state in a remote backend like Amazon S3 instead of keeping it locally?
+If your state file only sits on your laptop, nobody else on a team can use it, and if your hard drive dies, your tracking file is gone. Putting it in an Amazon S3 bucket with versioning turned on gives everyone one shared copy, automatic backups if something goes wrong, and encryption so it stays protected. It also lets Terraform lock the file so two people cannot overwrite each other at the same time. In our lab, we created a dedicated S3 bucket first and then moved our local state file up into it.
+Worked with: class5/bootstrap_state/ and class5/A-backend.tf (`seir-tfstate-***-jonathanaustin01`).
+Sources: HashiCorp Terraform Docs - S3 Backend (https://developer.hashicorp.com/terraform/language/backend/s3)
+
+6. How do you migrate existing local Terraform state to an S3 remote backend safely?
+First, make a backup copy of your local `terraform.tfstate` outside your Git folder and check that everything matches AWS with `terraform plan`. Next, create your private, versioned, encrypted S3 bucket in its own separate folder so it does not get wiped out when you destroy your app. After that, add the S3 backend block (`A-backend.tf`) to your main folder and run `terraform init -migrate-state`, typing `yes` when Terraform asks to copy your state over. Finally, check that the file actually landed in S3 and run `terraform plan -detailed-exitcode` to make sure nothing changed.
+Worked with: class5/ S3 migration using `A-backend.tf` and `aws s3api head-object`.
+Sources: HashiCorp Terraform Docs - `terraform init` Backend Migration (https://developer.hashicorp.com/terraform/cli/commands/init#backend-initialization)
+
+7. What is state locking in Terraform, and how does the S3 backend handle it?
+State locking keeps two people—or two terminal windows—from changing the state file at the exact same time and scrambling it. Whenever you run `plan`, `apply`, or `destroy`, Terraform grabs a temporary lock, finishes its work, and releases it when it is done. Newer versions of Terraform handle this right inside S3 using `use_lockfile = true`, which drops a small lock file into the bucket without needing a separate DynamoDB table. If a command crashes and leaves a lock stuck, you only unlock it after making sure nobody else is running Terraform.
+Worked with: class5/A-backend.tf with `use_lockfile = true`.
+Sources: HashiCorp Terraform Docs - S3 Backend State Locking (https://developer.hashicorp.com/terraform/language/backend/s3#state-locking)
+
+8. What is the difference between `terraform apply` and `terraform destroy`, and why is `terraform destroy` critical for AWS labs?
+`terraform apply` builds or updates everything in your `.tf` files inside AWS, while `terraform destroy` reads your state file and tears all of those resources back down in the right reverse order. For example, it removes the route table associations and NAT Gateway before it tries to delete the subnets and VPC. Running `terraform destroy` after every lab matters because things like NAT Gateways and Elastic IPs charge you by the hour even when nobody is using them. Leaving just one sitting in `eu-west-1` quietly runs up your AWS bill until you remove it.
+Worked with: class5/ teardown (18 destroyed, S3 bucket kept) and class5_21runs/ (`run01`-`run21`).
+Sources: HashiCorp Terraform Docs - `terraform destroy` (https://developer.hashicorp.com/terraform/cli/commands/destroy)
+
+9. What is `.terraform.lock.hcl`, and should it be committed to version control?
+`.terraform.lock.hcl` is a file Terraform creates during `terraform init` to write down the exact provider versions and checksums it downloaded. Putting it in Git makes sure everyone on the team—and every machine running the code—gets the exact same plugin version instead of accidentally pulling a newer update that breaks the code. We saw that happen firsthand with AWS provider v5, where route table rules were stricter than v4. Since it has no passwords or state data in it, HashiCorp recommends committing it.
+Worked with: class5/ and class5_21runs/ where `hashicorp/aws` v5.100.0 required updated `route {}` block syntax.
+Sources: HashiCorp Terraform Docs - Dependency Lock File (https://developer.hashicorp.com/terraform/language/files/dependency-lock)
+
+================================================================================
+HARD QUESTIONS (10-12)
+================================================================================
+
+10. Why do you bootstrap a remote state S3 bucket in a separate Terraform root module instead of inside the main application configuration?
+You cannot save a state file inside an S3 bucket that hasn't been built yet, so you have to build the bucket first in its own separate folder (`bootstrap_state/`). Keeping it separate also protects your state bucket from your day-to-day testing. When you run `terraform destroy` inside `class5/`, all 18 VPC, subnet, IGW, NAT, and route table resources get deleted while the S3 bucket and its version history stay right where they are. On top of that, it lets you put tighter permissions on the state bucket than on regular app work.
+Worked with: class5/bootstrap_state/ (5 S3 resources kept alive when class5/ destroyed 18 network resources).
+Sources: HashiCorp Terraform Docs - Backend Configuration (https://developer.hashicorp.com/terraform/language/backend)
+
+11. What changed in AWS Provider v5 for `aws_route_table` inline routes and `aws_eip`, and how do you fix the resulting errors?
+In AWS Provider v4, writing `route = [ { ... } ]` with blank strings for unused fields worked fine, and `aws_eip` used `vpc = true`. When we ran the same files on AWS Provider v5, Terraform threw errors saying `core_network_arn` was required and that an empty `ipv6_cidr_block = ""` was not a valid CIDR, while warning that `vpc = true` was deprecated in favor of `domain = "vpc"`. The fix is switching from the inline `route = [ ... ]` list to regular `route { ... }` blocks that only list the fields you actually need (`cidr_block` plus `nat_gateway_id` or `gateway_id`). Updating `aws_eip` to `domain = "vpc"` clears the deprecation warning.
+Worked with: class5/5-Route.tf and class5/4-NAT.tf troubleshooting on `hashicorp/aws` v5.100.0.
+Sources: HashiCorp AWS Provider Docs - `aws_route_table` (https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/route_table)
+
+12. How does Terraform handle a partial `terraform apply` failure, and how do you recover safely without leaving orphaned resources?
+When `terraform apply` fails halfway through—like when our `class5/` run built the VPC, 6 subnets, IGW, EIP, and NAT Gateway (10 resources) and then stopped on `5-Route.tf`—Terraform still saves those 10 finished resources to the state file. It does not automatically roll back and delete what it already built, which means anything like a NAT Gateway stays live and starts billing right away. To recover cleanly, you fix the typo or error in the failing file, run `terraform plan` to confirm it only wants to add the missing pieces without replacing the VPC, and run `terraform apply` again to finish the rest of the stack.
+Worked with: class5/ partial apply recovery (10 created -> fixed `5-Route.tf` -> 8 added, 1 changed -> 18 total).
+Sources: HashiCorp Terraform Docs - `terraform apply` (https://developer.hashicorp.com/terraform/cli/commands/apply)

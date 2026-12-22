@@ -1,19 +1,49 @@
-# Module 1, Lesson 4A Notes — Terraform Basics
+# Module 1, Lesson 4A Notes — Terraform (Week 9)
+**Author:** Jonathan Austin  
+**Region:** `eu-west-1` (Ireland)  
+**Provider:** `hashicorp/aws` v5.100.0
 
-## What Terraform did
-Running `terraform init` initialized the local working directory, generated `.terraform.lock.hcl`, and downloaded the `hashicorp/aws` provider plugin (`v5.100.0`) into the hidden `.terraform/` folder so Terraform can communicate with the AWS EC2 API. Running `terraform fmt` standardized the HCL indentation, `terraform validate` verified that the configuration syntax and block attributes were valid, and `terraform plan` compared my desired configuration against the current state to preview adding 1 resource (`aws_vpc.app1`). When I executed `terraform apply` and confirmed with `yes`, Terraform called AWS to provision `aws_vpc.app1` (`vpc-016c3d698fb9a9d4d`) with CIDR `10.32.0.0/16` in `eu-west-1` and recorded all resource metadata in the local `terraform.tfstate` file inside my `class5` directory. During setup, I ran into two issues: an earlier folder had a cached `hashicorp/aws` provider mismatch against `.terraform.lock.hcl` plus a missing closing quote in `1-VPC.tf`, and `0-Auth.tf` initially referenced a nonexistent `eu-east-1` region until I corrected it to `eu-west-1`.
+---
 
-## Mistakes I made
-* Used an invalid AWS region (`eu-east-1`) in `0-Auth.tf` before correcting it to `eu-west-1` (Europe / Ireland).
-* Left an unclosed double quote on a tag string in an earlier draft of `1-VPC.tf`, causing `terraform validate` to fail.
-* Ran Terraform commands from a parent directory (`12026`) before changing into `class5`, resulting in an empty state list until switching into the right folder.
-* Encountered a provider checksum mismatch in an earlier directory's `.terraform/` cache before initializing cleanly in `class5`.
+## 1. What Terraform Did
+Instead of clicking through the AWS console over and over to build a VPC, subnets, gateways, and route tables, Terraform let me write the entire setup once in plain `.tf` files and let it handle the API calls. Running `terraform init` got the folder ready by pulling down the AWS provider plugin and writing the `.terraform.lock.hcl` file so the version stayed locked. From there, `terraform plan` gave me a dry run showing exactly what would be added, changed, or destroyed before anything touched my account, which saved me from guessing. When I finally ran `terraform apply`, Terraform built the network in the right dependency order, and when I ran `terraform destroy`, it tore everything back down in reverse order so I wasn't left paying for idle resources. Having all of this defined in code made it easy to repeat, troubleshoot, and verify every step.
 
-## Commands I now know by heart
-* `terraform init` — initializes the working directory, lock file, and required provider plugins.
-* `terraform fmt` — formats `.tf` configuration files to canonical HCL style.
-* `terraform validate` — checks `.tf` syntax and internal configuration consistency without hitting AWS.
-* `terraform plan` — previews what infrastructure Terraform will create, update, or destroy.
-* `terraform apply` — provisions or updates real cloud resources and writes the result to `terraform.tfstate`.
-* `terraform state list` — lists every resource currently tracked in `terraform.tfstate`.
-* `terraform state show aws_vpc.app1` — displays all attributes, IDs, ARNs, and tags of a tracked resource.
+---
+
+## 2. Remote State and the Network
+Keeping `terraform.tfstate` only on my laptop works for quick solo testing, but it's risky and doesn't work for a team. To fix that, I bootstrapped a dedicated, private, versioned, and AES-256 encrypted S3 bucket in its own separate `bootstrap_state/` folder first. Keeping the bucket in its own root module meant I could destroy all 18 network resources in `class5/` without accidentally wiping out my state bucket or its version history. After adding `A-backend.tf` with `use_lockfile = true`, I ran `terraform init -migrate-state` to move the local state file up into S3 and confirmed it landed there with `aws s3api head-object` (`EXIT_CODE=0`) and `terraform plan -detailed-exitcode` (`PLAN_EXIT=0`).
+
+Building out the full 18-resource network (`1-VPC.tf` through `5-Route.tf`) in `eu-west-1` also taught me how AWS Provider v5 differs from v4. On the first try, the inline `route = [ { ... } ]` list syntax in `5-Route.tf` failed because v5 requires `core_network_arn` and rejects empty strings like `ipv6_cidr_block = ""`, while `vpc = true` on `aws_eip` threw a deprecation warning in favor of `domain = "vpc"`. Since the VPC, 6 subnets, Internet Gateway, Elastic IP, and NAT Gateway (10 resources) were already created before `5-Route.tf` failed, I saw firsthand that Terraform doesn't roll back on a partial apply—it saves what succeeded in state. Fixing `5-Route.tf` to use clean nested `route { ... }` blocks and running `terraform apply` again picked up right where it left off, adding the remaining 8 route table and association resources to reach 18 total.
+
+Regarding the **single NAT Gateway** design in this lab: putting one NAT Gateway in a single public subnet (`eu-west-1a`) keeps lab costs down while letting all three private subnets reach the internet for updates. The trade-off is that it creates a single point of failure—if `eu-west-1a` has an outage, private subnets in `eu-west-1b` and `eu-west-1c` lose outbound internet access too, and cross-AZ data transfer adds latency and cost. In a real production setup where uptime matters, you would deploy one NAT Gateway per Availability Zone so each zone stays independent.
+
+---
+
+## 3. 21 Runs
+To build muscle memory with the full plan-apply-verify-destroy loop, I ran the 18-resource network stack 21 separate times inside `class5_21runs/`, spread across multiple days (`run01`–`run07` on Dec 12, `run08`–`run14` on Dec 13, and `run15`–`run21` on Dec 15). Each run used its own unique VPC name and `/16` CIDR block, starting at `10.177.0.0/16` (`run01`) and stepping sequentially up to `10.197.0.0/16` (`run21`). Before applying any run, I saved the execution plan as a readable text file (`tfplan-<timestamp>.txt`) to double-check that Terraform was creating 18 new resources cleanly. After each apply finished, I refreshed the AWS VPC Console in `eu-west-1`, verified the Resource Map showed all 6 subnets, 3 route tables, the IGW, and the NAT Gateway, and saved the screenshot as `runNN_resource_map.jpg`. Right after capturing the screenshot, I ran `terraform destroy` and checked that `terraform state list` came back empty so no NAT Gateways or Elastic IPs were left behind burning money. By the end of run 21, the entire cycle—swapping CIDRs, reading plans, applying, checking the console, and tearing down—felt completely routine.
+EOFcd ~/Documents/"Seir Foundations Homework"/module1/lesson4a_terraform
+
+cat << 'EOF' > lesson4a_notes.md
+# Module 1, Lesson 4A Notes — Terraform (Week 9)
+**Author:** Jonathan Austin  
+**Region:** `eu-west-1` (Ireland)  
+**Provider:** `hashicorp/aws` v5.100.0
+
+---
+
+## 1. What Terraform Did
+Instead of clicking through the AWS console over and over to build a VPC, subnets, gateways, and route tables, Terraform let me write the entire setup once in plain `.tf` files and let it handle the API calls. Running `terraform init` got the folder ready by pulling down the AWS provider plugin and writing the `.terraform.lock.hcl` file so the version stayed locked. From there, `terraform plan` gave me a dry run showing exactly what would be added, changed, or destroyed before anything touched my account, which saved me from guessing. When I finally ran `terraform apply`, Terraform built the network in the right dependency order, and when I ran `terraform destroy`, it tore everything back down in reverse order so I wasn't left paying for idle resources. Having all of this defined in code made it easy to repeat, troubleshoot, and verify every step.
+
+---
+
+## 2. Remote State and the Network
+Keeping `terraform.tfstate` only on my laptop works for quick solo testing, but it's risky and doesn't work for a team. To fix that, I bootstrapped a dedicated, private, versioned, and AES-256 encrypted S3 bucket in its own separate `bootstrap_state/` folder first. Keeping the bucket in its own root module meant I could destroy all 18 network resources in `class5/` without accidentally wiping out my state bucket or its version history. After adding `A-backend.tf` with `use_lockfile = true`, I ran `terraform init -migrate-state` to move the local state file up into S3 and confirmed it landed there with `aws s3api head-object` (`EXIT_CODE=0`) and `terraform plan -detailed-exitcode` (`PLAN_EXIT=0`).
+
+Building out the full 18-resource network (`1-VPC.tf` through `5-Route.tf`) in `eu-west-1` also taught me how AWS Provider v5 differs from v4. On the first try, the inline `route = [ { ... } ]` list syntax in `5-Route.tf` failed because v5 requires `core_network_arn` and rejects empty strings like `ipv6_cidr_block = ""`, while `vpc = true` on `aws_eip` threw a deprecation warning in favor of `domain = "vpc"`. Since the VPC, 6 subnets, Internet Gateway, Elastic IP, and NAT Gateway (10 resources) were already created before `5-Route.tf` failed, I saw firsthand that Terraform doesn't roll back on a partial apply—it saves what succeeded in state. Fixing `5-Route.tf` to use clean nested `route { ... }` blocks and running `terraform apply` again picked up right where it left off, adding the remaining 8 route table and association resources to reach 18 total.
+
+Regarding the **single NAT Gateway** design in this lab: putting one NAT Gateway in a single public subnet (`eu-west-1a`) keeps lab costs down while letting all three private subnets reach the internet for updates. The trade-off is that it creates a single point of failure—if `eu-west-1a` has an outage, private subnets in `eu-west-1b` and `eu-west-1c` lose outbound internet access too, and cross-AZ data transfer adds latency and cost. In a real production setup where uptime matters, you would deploy one NAT Gateway per Availability Zone so each zone stays independent.
+
+---
+
+## 3. 21 Runs
+To build muscle memory with the full plan-apply-verify-destroy loop, I ran the 18-resource network stack 21 separate times inside `class5_21runs/`, spread across multiple days (`run01`–`run07` on Dec 12, `run08`–`run14` on Dec 13, and `run15`–`run21` on Dec 15). Each run used its own unique VPC name and `/16` CIDR block, starting at `10.177.0.0/16` (`run01`) and stepping sequentially up to `10.197.0.0/16` (`run21`). Before applying any run, I saved the execution plan as a readable text file (`tfplan-<timestamp>.txt`) to double-check that Terraform was creating 18 new resources cleanly. After each apply finished, I refreshed the AWS VPC Console in `eu-west-1`, verified the Resource Map showed all 6 subnets, 3 route tables, the IGW, and the NAT Gateway, and saved the screenshot as `runNN_resource_map.jpg`. Right after capturing the screenshot, I ran `terraform destroy` and checked that `terraform state list` came back empty so no NAT Gateways or Elastic IPs were left behind burning money. By the end of run 21, the entire cycle—swapping CIDRs, reading plans, applying, checking the console, and tearing down—felt completely routine.
