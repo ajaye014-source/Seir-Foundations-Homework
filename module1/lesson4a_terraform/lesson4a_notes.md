@@ -54,3 +54,6 @@ To build muscle memory with the full plan-apply-verify-destroy loop, I ran the 1
 
 ### BAM_9.1 — Rename a Resource Without Destroying It
 If `aws_vpc.mine` had 17 resources inside it (like the class network), the Step 2 plan without a `moved` block would have planned to destroy and recreate all of them because their dependencies reference the VPC ID—causing a complete outage in production. This connects directly to quiz question 6: a resource's Terraform address (`aws_vpc.mine`) is its identity in the state file, so renaming it without a `moved` block makes Terraform treat it as a brand-new resource instead of a rename.
+
+### BAM_9.6 — Variables & Validation
+Replacing hardcoded VPC names and CIDRs with variables (`variables.tf` + `terraform.tfvars`) lets the same configuration be reused safely across environments. Adding a `validation` block on `vpc_cidr` using `can(cidrnetmask(var.vpc_cidr))` caught an invalid value (`"not-a-cidr"`) before any AWS API calls ran. Changing a valid CIDR (`10.178.0.0/16` → `10.179.0.0/16`) showed `# forces replacement` (`1 to add, 0 to change, 1 to destroy`) because AWS does not allow modifying a VPC's primary CIDR block in place.
