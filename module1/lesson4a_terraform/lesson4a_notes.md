@@ -57,3 +57,6 @@ If `aws_vpc.mine` had 17 resources inside it (like the class network), the Step 
 
 ### BAM_9.6 — Variables & Validation
 Replacing hardcoded VPC names and CIDRs with variables (`variables.tf` + `terraform.tfvars`) lets the same configuration be reused safely across environments. Adding a `validation` block on `vpc_cidr` using `can(cidrnetmask(var.vpc_cidr))` caught an invalid value (`"not-a-cidr"`) before any AWS API calls ran. Changing a valid CIDR (`10.178.0.0/16` → `10.179.0.0/16`) showed `# forces replacement` (`1 to add, 0 to change, 1 to destroy`) because AWS does not allow modifying a VPC's primary CIDR block in place.
+
+### BAM_9.2 — One NAT Gateway per AZ (Multi-AZ Fault Tolerance)
+Replaced the single shared NAT Gateway and single private route table from `class5` with three Elastic IPs, three NAT Gateways (`nat-gw-eu-west-1a/b/c`), and three separate private route tables (`private-rt-eu-west-1a/b/c`) using `for_each`. Each private subnet now routes `0.0.0.0/0` through the NAT Gateway in its own Availability Zone, eliminating the single point of failure (and reducing cross-AZ data transfer costs) before destroying all 24 resources.
