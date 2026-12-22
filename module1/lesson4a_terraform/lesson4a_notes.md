@@ -47,3 +47,10 @@ Regarding the **single NAT Gateway** design in this lab: putting one NAT Gateway
 
 ## 3. 21 Runs
 To build muscle memory with the full plan-apply-verify-destroy loop, I ran the 18-resource network stack 21 separate times inside `class5_21runs/`, spread across multiple days (`run01`–`run07` on Dec 12, `run08`–`run14` on Dec 13, and `run15`–`run21` on Dec 15). Each run used its own unique VPC name and `/16` CIDR block, starting at `10.177.0.0/16` (`run01`) and stepping sequentially up to `10.197.0.0/16` (`run21`). Before applying any run, I saved the execution plan as a readable text file (`tfplan-<timestamp>.txt`) to double-check that Terraform was creating 18 new resources cleanly. After each apply finished, I refreshed the AWS VPC Console in `eu-west-1`, verified the Resource Map showed all 6 subnets, 3 route tables, the IGW, and the NAT Gateway, and saved the screenshot as `runNN_resource_map.jpg`. Right after capturing the screenshot, I ran `terraform destroy` and checked that `terraform state list` came back empty so no NAT Gateways or Elastic IPs were left behind burning money. By the end of run 21, the entire cycle—swapping CIDRs, reading plans, applying, checking the console, and tearing down—felt completely routine.
+
+---
+
+## BAM Extra Credit
+
+### BAM_9.1 — Rename a Resource Without Destroying It
+If `aws_vpc.mine` had 17 resources inside it (like the class network), the Step 2 plan without a `moved` block would have planned to destroy and recreate all of them because their dependencies reference the VPC ID—causing a complete outage in production. This connects directly to quiz question 6: a resource's Terraform address (`aws_vpc.mine`) is its identity in the state file, so renaming it without a `moved` block makes Terraform treat it as a brand-new resource instead of a rename.
