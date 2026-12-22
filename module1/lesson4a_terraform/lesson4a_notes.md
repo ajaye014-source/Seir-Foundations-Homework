@@ -63,3 +63,6 @@ Replaced the single shared NAT Gateway and single private route table from `clas
 
 ### BAM_9.7 — Refactor into a Module
 Moved the network resources (`1-VPC.tf` through `5-Route.tf` plus `outputs.tf`) into a reusable local module at `./modules/network/` and called it via `module "network" { source = "./modules/network" }` in `main.tf`. Running `terraform init` and `terraform plan` cleanly mapped all 18 resources under the `module.network.*` address space (`module.network.aws_vpc.app1`, etc.) with `18 to add, 0 to change, 0 to destroy`.
+
+### BAM_9.3 — Automated Terraform Runs (Bash Script)
+Created `run_3x.sh` in `bam9_3_auto/` to automate three consecutive `terraform init`, `terraform validate`, and `terraform plan` cycles with timestamps logged to `bam9_3_runs.log`. Using `set -e` ensures the script stops immediately if any step fails.
